@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f2942" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FieldMed" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>FieldMed Hub — Field Medical Intelligence PWA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Desktop Side Rail (ShadowFlow-inspired) -->
+    <aside class="side-rail">
+      <div class="brand">
+        <div class="brand-mark">FM</div>
+        <div>
+          <div class="brand-name">FieldMed Hub</div>
+          <div class="brand-sub">Pre-Launch &amp; MA Intelligence</div>
+        </div>
+      </div>
+
+      <nav class="rail-nav">
+        <button class="nav-btn active" data-tab="capture">
+          <span class="nav-icon">📱</span>
+          <span>15 秒速記</span>
+          <span class="badge-pill hidden" id="railQueueBadge">0</span>
+        </button>
+        <div class="rail-section-lbl">Pre-Launch 策略</div>
+        <button class="nav-btn" data-tab="dashboard">
+          <span class="nav-icon">📊</span>
+          <span>兩大目標儀表板</span>
+        </button>
+        <button class="nav-btn" data-tab="dots">
+          <span class="nav-icon">🧠</span>
+          <span>Connect the Dots</span>
+        </button>
+        <div class="rail-section-lbl">日常與客戶</div>
+        <button class="nav-btn" data-tab="insights">
+          <span class="nav-icon">✍️</span>
+          <span>英文作業庫</span>
+          <span class="badge-pill hidden" id="railPendingInsBadge">0</span>
+        </button>
+        <button class="nav-btn" data-tab="kols">
+          <span class="nav-icon">👨‍⚕️</span>
+          <span>KOL 互動名單</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <div class="sync-status" id="railSyncStatus">尚未連線試算表</div>
+        <button class="ghost-btn full-w" id="syncBtnDesktop">↻ 立即同步資料</button>
+        <a class="ghost-btn full-w hidden" id="sheetLinkDesktop" href="#" target="_blank" rel="noopener">📄 開啟 Google Sheet ↗</a>
+        <button class="ghost-btn full-w" id="openSettingsBtnDesktop">⚙️ 連線設定與離線管理</button>
+      </div>
+    </aside>
+
+    <!-- Main Viewport -->
+    <div class="main-wrap">
+      <header class="mobile-header">
+        <div class="brand-inline">
+          <div class="brand-mark sm">FM</div>
+          <div>
+            <div class="brand-name">FieldMed Hub</div>
+            <div class="mobile-sub" id="mobileSyncStatus">待連線</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button class="icon-btn" id="syncBtnMobile" aria-label="同步" title="同步">↻</button>
+          <button class="icon-btn" id="openSettingsBtnMobile" aria-label="設定" title="連線設定">⚙️</button>
+        </div>
+      </header>
+
+      <div id="toast" class="toast"></div>
+
+      <!-- Setup / Offline Banner -->
+      <div id="setupBanner" class="setup-banner hidden">
+        <div>
+          <strong>🔐 尚未連線你的私人 Google Sheet</strong>
+          <p>此網頁不含任何機密資料。請點「設定」貼上你的 Apps Script API 網址與私人密碼即可開始同步。</p>
+        </div>
+        <button class="btn-sm primary" onclick="openSettings()">立即設定</button>
+      </div>
+
+      <div id="offlineQueueBanner" class="queue-banner hidden">
+        <div>
+          <strong>📶 離線暫存佇列：<span id="offlineQueueCount">0</span> 筆待上傳</strong>
+          <p>訊號恢復後點右側按鈕即可一鍵補傳到 Google Sheet 與 Drive。</p>
+        </div>
+        <button class="btn-sm primary" id="flushQueueBtn" onclick="flushOfflineQueue()">一鍵補傳</button>
+      </div>
+
+      <main class="content-area">
+        <!-- TAB 1: MOBILE QUICK CAPTURE -->
+        <section id="tab-capture" class="tab-view active">
+          <div class="card">
+            <div class="card-head">
+              <h2>📱 15 秒手機速記</h2>
+              <span class="badge b-blue">支援離線＋拍照＋動態標籤</span>
+            </div>
+            <p class="muted-sm">病人個資維持去識別化；選「醫師拜訪」免填醫院（系統自動對應醫院）。</p>
+
+            <label class="field-label">紀錄類型</label>
+            <div class="pill-row" id="typePills">
+              <button type="button" class="pill selected" data-val="KOL Visit">醫師拜訪</button>
+              <button type="button" class="pill" data-val="Congress">醫學會講題</button>
+              <button type="button" class="pill" data-val="Debrief">會後紀錄</button>
+            </div>
+
+            <label class="field-label">產品優先線</label>
+            <div class="pill-row" id="prodPills">
+              <button type="button" class="pill selected" data-val="1. Zongertinib (Lung)">1. Zongertinib (Lung)</button>
+              <button type="button" class="pill" data-val="2. Zongertinib (Other)">2. Zongertinib (Other)</button>
+              <button type="button" class="pill" data-val="3. Afatinib">3. Afatinib</button>
+            </div>
+
+            <div class="row-2">
+              <div>
+                <label class="field-label">日期</label>
+                <input type="date" id="capDate" />
+              </div>
+              <div>
+                <label class="field-label" id="hcpLabel">醫師姓名</label>
+                <input type="text" id="capHcp" list="hcpList" placeholder="輸入或選擇醫師" autocomplete="off" />
+                <datalist id="hcpList"></datalist>
+              </div>
+            </div>
+
+            <div id="eventFieldWrap" class="hidden">
+              <label class="field-label" id="eventLabel">醫學會 / 會議名稱</label>
+              <input type="text" id="capHospital" placeholder="例如：ESMO Asia、TLCS 年會、AdBoard" />
+            </div>
+
+            <label class="field-label">熱門關鍵標籤（依提及頻率自動更新）</label>
+            <div class="pill-row" id="dynamicTagRow">
+              <span class="muted-sm">連線後自動載入標籤庫</span>
+            </div>
+
+            <label class="field-label">中文拜訪內容／聽講重點（可直接用手機語音輸入）</label>
+            <textarea id="capNote" placeholder="走出診間或會場直接語音打字即可；也可只拍 Slide 照片加簡短備註。"></textarea>
+
+            <label class="field-label">📷 拍照 / 上傳 Slide 或去識別化報告（直存私人 Drive）</label>
+            <div class="photo-box">
+              <div class="photo-actions">
+                <label class="photo-btn cam">
+                  📷 立即拍照
+                  <input type="file" id="camInput" accept="image/*" capture="environment" class="hidden" onchange="handleFiles(this.files)" />
+                </label>
+                <label class="photo-btn">
+                  🖼️ 相簿多選 Slide
+                  <input type="file" id="albumInput" accept="image/*" multiple class="hidden" onchange="handleFiles(this.files)" />
+                </label>
+              </div>
+              <div class="muted-sm" style="margin-top:6px;">單筆最多 6 張，自動高清晰壓縮（1600px）；請確保照片不含病人個資。</div>
+              <div class="thumb-grid" id="thumbGrid"></div>
+            </div>
+
+            <button class="btn-primary" id="saveBtn" onclick="submitCapture()">儲存紀錄與照片到雲端 Hub</button>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>🕒 最近紀錄</h2>
+              <span class="badge b-amber">待 AI 整理：<span id="pendingCount">0</span> 筆</span>
+            </div>
+            <div id="recentLogs"><p class="muted-sm">請先完成 ⚙️ 連線設定以載入雲端紀錄。</p></div>
+          </div>
+        </section>
+
+        <!-- TAB 2: PRE-LAUNCH DASHBOARD -->
+        <section id="tab-dashboard" class="tab-view">
+          <div class="kpi-grid" id="kpiGrid"></div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>🏥 Obj 1：MSL2 醫院多基因檢測現況與優化</h2>
+              <button class="btn-sm primary" onclick="openObj1Modal(null)">+ 新增醫院</button>
+            </div>
+            <div class="filter-bar" id="obj1Filters">
+              <button class="pill selected" onclick="setObj1Filter('ALL', this)">全部</button>
+              <button class="pill" onclick="setObj1Filter('In Progress', this)">進行中</button>
+              <button class="pill" onclick="setObj1Filter('Mapped', this)">已完成</button>
+              <button class="pill" onclick="setObj1Filter('Not Started', this)">待盤點</button>
+              <button class="pill" onclick="setObj1Filter('North', this)">北區</button>
+              <button class="pill" onclick="setObj1Filter('Central', this)">中區</button>
+              <button class="pill" onclick="setObj1Filter('South', this)">南區</button>
+            </div>
+            <div id="obj1List"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>🧬 Obj 2：各家 NGS 報告與 Zongertinib 列藥清查</h2>
+              <button class="btn-sm primary" onclick="openObj2Modal(null)">+ 新增平台</button>
+            </div>
+            <div class="filter-bar" id="obj2Filters">
+              <button class="pill selected" onclick="setObj2Filter('ALL', this)">全部</button>
+              <button class="pill" onclick="setObj2Filter('Yes', this)">已列 Zongertinib</button>
+              <button class="pill" onclick="setObj2Filter('No', this)">未列/需更新</button>
+              <button class="pill" onclick="setObj2Filter('Unknown', this)">待查樣本</button>
+            </div>
+            <div id="obj2List"></div>
+          </div>
+        </section>
+
+        <!-- TAB 3: CONNECT THE DOTS -->
+        <section id="tab-dots" class="tab-view">
+          <div class="card">
+            <div class="card-head">
+              <h2>🧠 Connect the Dots → MA 行動雷達</h2>
+              <span class="badge b-green">100% 聚焦 MSL2 Credit</span>
+            </div>
+            <p class="muted-sm">將跨醫師與醫學會的零散訊號串聯成具體下一步、內外部要找誰談，以及 MA 級提案角度。</p>
+            <div id="dotsList"></div>
+          </div>
+        </section>
+
+        <!-- TAB 4: INSIGHTS HOMEWORK -->
+        <section id="tab-insights" class="tab-view">
+          <div class="card">
+            <div class="card-head">
+              <h2>✍️ 英文 Insight &amp; Implication 作業庫</h2>
+            </div>
+            <div class="filter-bar">
+              <button class="pill selected" onclick="setInsFilter('ALL', this)">全部</button>
+              <button class="pill" onclick="setInsFilter('UNSUBMITTED', this)">尚未交 CRM</button>
+              <button class="pill" onclick="setInsFilter('SUBMITTED', this)">已交 CRM</button>
+            </div>
+            <div id="insightsList"></div>
+          </div>
+        </section>
+
+        <!-- TAB 5: KOL TRACKER -->
+        <section id="tab-kols" class="tab-view">
+          <div class="card">
+            <div class="card-head">
+              <h2>👨‍⚕️ KOL 互動與下次拜訪必問</h2>
+              <span class="badge b-green">預設顯示 MSL2 客戶</span>
+            </div>
+            <div class="filter-bar" id="kolFilters">
+              <button class="pill selected" onclick="setKolFilter('MSL2', this)">MSL2 我的客戶</button>
+              <button class="pill" onclick="setKolFilter('NHI', this)">健保委員</button>
+              <button class="pill" onclick="setKolFilter('HER2REG', this)">HER2 Registry</button>
+              <button class="pill" onclick="setKolFilter('OOS', this)">OOS/NRS</button>
+              <button class="pill" onclick="setKolFilter('MSL1', this)">MSL1 參考</button>
+              <button class="pill" onclick="setKolFilter('ALL', this)">全部</button>
+            </div>
+            <input type="text" id="kolSearch" placeholder="搜尋醫師姓名、醫院或標籤..." oninput="renderKols()" style="margin-bottom:12px;" />
+            <div id="kolList"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="bottom-nav" id="bottomNav">
+    <button class="active" data-tab="capture"><span class="ico">📱</span><span>速記</span></button>
+    <button data-tab="dashboard"><span class="ico">📊</span><span>目標</span></button>
+    <button data-tab="dots"><span class="ico">🧠</span><span>MA行動</span></button>
+    <button data-tab="insights"><span class="ico">✍️</span><span>作業</span></button>
+    <button data-tab="kols"><span class="ico">👨‍⚕️</span><span>KOL</span></button>
+  </nav>
+
+  <!-- Settings Modal (API URL + Private PIN stored ONLY on this device) -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="card-head">
+        <h2>⚙️ 雲端連線設定（僅存於本機）</h2>
+        <button class="btn-sm" onclick="closeSettings()">✕</button>
+      </div>
+      <p class="muted-sm">你的 Apps Script 網址與存取密碼只會存在這支手機／瀏覽器的 <code>localStorage</code>，絕不會上傳至 GitHub。</p>
+
+      <label class="field-label">Google Apps Script Web App 網址</label>
+      <input type="url" id="setApiUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+
+      <label class="field-label">私人存取密碼（需與 Code.gs 內的 ACCESS_PIN 一致）</label>
+      <input type="password" id="setPin" placeholder="輸入你在 Code.gs 設定的密碼" />
+
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button class="btn-sm" style="flex:1;padding:11px;" onclick="testAndSaveSettings()">測試並儲存連線</button>
+        <button class="btn-sm" style="padding:11px;color:var(--red);" onclick="clearSettings()">清除本機資料</button>
+      </div>
+
+      <div class="divider"></div>
+      <div class="muted-sm">
+        <strong>📱 加入 iPhone / Android 主畫面：</strong><br />
+        iPhone Safari 點下方「分享 ⬆️」→「加入主畫面」即可變成全螢幕專屬 App！
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Edit Modal for Obj 1 / Obj 2 -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal">
+      <h2 id="modalTitle" style="margin-top:0;color:var(--navy);">更新進度</h2>
+      <div id="modalBody"></div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button class="btn-sm" style="flex:1;padding:11px;" onclick="closeModal()">取消</button>
+        <button class="btn-sm primary" style="flex:2;padding:11px;" id="modalSaveBtn">儲存更新</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
